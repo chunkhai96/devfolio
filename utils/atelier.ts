@@ -77,7 +77,7 @@ export function buildInteractables(): Interactable[] {
     { id: 'dest-gallery', hit: 'hit_dest_gallery', zone: 'atrium', label: 'Project Gallery', kind: 'destination', dest: 'gallery' },
     { id: 'dest-lab', hit: 'hit_dest_lab', zone: 'atrium', label: 'Engineering Lab', kind: 'destination', dest: 'lab' },
     { id: 'dest-corridor', hit: 'hit_dest_corridor', zone: 'atrium', label: 'Career Corridor', kind: 'destination', dest: 'corridor' },
-    { id: 'hero', hit: 'hit_hero', zone: 'atrium', label: 'Kinetic Field', kind: 'feature' },
+    { id: 'hero', hit: 'hit_hero', zone: 'atrium', label: 'AI core', kind: 'feature' },
     { id: 'return-gallery', hit: 'hit_dest_gallery', zone: 'gallery', label: 'Atrium', kind: 'destination', dest: 'atrium' },
     { id: 'return-lab', hit: 'hit_dest_lab', zone: 'lab', label: 'Atrium', kind: 'destination', dest: 'atrium' },
     { id: 'return-corridor', hit: 'hit_dest_corridor', zone: 'corridor', label: 'Atrium', kind: 'destination', dest: 'atrium' },

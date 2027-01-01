@@ -12,10 +12,10 @@ const GUIDE: Record<Zone, { blurb?: string, items?: Item[], sections?: Section[]
   atrium: {
     blurb: 'Choose a room, or select a doorway in the scene.',
     items: [
-      { label: 'Project Gallery', meta: '02', zone: 'gallery' },
-      { label: 'Engineering Lab', meta: '03', zone: 'lab' },
-      { label: 'Career Corridor', meta: '04', zone: 'corridor' },
-      { label: 'Connection Terrace', meta: '05', zone: 'terrace' },
+      { label: 'Project Gallery', short: ZONE_META.gallery.short, meta: '02', zone: 'gallery' },
+      { label: 'Engineering Lab', short: ZONE_META.lab.short, meta: '03', zone: 'lab' },
+      { label: 'Career Corridor', short: ZONE_META.corridor.short, meta: '04', zone: 'corridor' },
+      { label: 'Connection Terrace', short: ZONE_META.terrace.short, meta: '05', zone: 'terrace' },
     ],
   },
   gallery: {
@@ -62,7 +62,7 @@ function pick(it: Item) {
 }
 </script>
 <template>
-  <section class="guide" :class="{ collapsed }" aria-label="Room guide">
+  <section class="guide" :class="{ collapsed, hub: st.zone.value === 'atrium' }" aria-label="Room guide">
     <div class="head">
       <div>
         <p class="eyebrow"><span class="cyan">{{ ZONE_META[st.zone.value].index }}</span> / 05</p>
@@ -163,6 +163,11 @@ function pick(it: Item) {
   .grouped .items li:last-child:nth-child(odd) { grid-column: auto; }
   .grouped .section:not(:first-child) .items { grid-template-columns: 1fr; }
   .section-title { margin-top: 8px; }
+  /* the atrium shares its height with the AI core's caption: four short names in one row */
+  .hub .items { grid-template-columns: repeat(4, 1fr); }
+  .hub .item { justify-content: center; padding: 4px 2px; }
+  .hub .label { flex: none; }
+  .hub .meta { display: none; }
   .section-title + .items { margin-top: 4px; }
   .label-long { display: none; }
   .label-short { display: -webkit-box; }
@@ -175,7 +180,7 @@ function pick(it: Item) {
   .grouped .section:first-child .label { flex: none; }
 }
 /* smallest phones: the arrow alone, so long room names keep their line */
-@media (max-width: 374px) { .back { min-width: 44px; justify-content: center; } .back-short { display: none; } }
+@media (max-width: 374px) { .hub .item { font-size: 0.68rem; } .back { min-width: 44px; justify-content: center; } .back-short { display: none; } }
 /* phones held sideways: a slim card beside the scene instead of a sheet over most of it */
 @media (max-height: 500px) and (orientation: landscape) {
   .guide { left: 12px; right: auto; bottom: 8px; width: 284px; max-height: calc(100% - 72px); padding: 10px 12px; display: flex; flex-direction: column; }
@@ -183,6 +188,7 @@ function pick(it: Item) {
   .back { right: 62px; min-width: 44px; justify-content: center; }
   .back-short { display: none; }
   .grouped .section:first-child .item { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 4px 8px; font-size: 0.78rem; line-height: 1.2; }
+  .hub .items { grid-template-columns: 1fr 1fr; }
   .grouped .section:first-child .label { flex: none; }
   .body { min-height: 0; display: flex; flex-direction: column; }
   .blurb { display: none; }

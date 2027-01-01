@@ -46,13 +46,14 @@ watch(showHero, (v) => {
       <div class="scrim" :class="{ on: showHero }" aria-hidden="true" />
       <Transition name="fade"><HeroIntro v-if="showHero && st.webgl.value !== 'none'" /></Transition>
       <Transition name="guide"><RoomGuide v-if="showGuide" /></Transition>
+      <Transition name="guide"><CoreGuide v-if="showGuide && st.zone.value === 'atrium' && st.ready.value" /></Transition>
       <ExhibitPanel />
       <Transition name="fade">
         <p v-if="st.toast.value" class="toast" role="status">{{ st.toast.value }}</p>
       </Transition>
       <Transition name="fade">
         <p v-if="st.exploring.value && st.zone.value === 'atrium' && !st.panel.value && st.ready.value" class="hint">
-          Drag to look around · select a doorway, or use the room guide
+          Tap the core · drag to look around · select a doorway
         </p>
       </Transition>
     </main>
@@ -65,7 +66,7 @@ watch(showHero, (v) => {
 </template>
 <style scoped>
 .atelier { position: relative; }
-.hide-ui :deep(.site-header), .hide-ui :deep(.hero), .hide-ui :deep(.guide), .hide-ui .scrim, .hide-ui :deep(.markers) { display: none !important; }
+.hide-ui :deep(.site-header), .hide-ui :deep(.hero), .hide-ui :deep(.guide), .hide-ui :deep(.core-guide), .hide-ui .scrim, .hide-ui :deep(.markers) { display: none !important; }
 .stage-wrap { position: fixed; inset: 0; overflow: hidden; background: radial-gradient(120% 90% at 60% 40%, #1a2128 0%, #0d1014 60%, #090b0e 100%); }
 .fallback ~ .stage-wrap, .atelier:has(.fallback) .stage-wrap { position: relative; height: 0; }
 .poster { position: absolute; inset: 0; background: url('/atelier/poster.webp') center / cover no-repeat; opacity: 0.85; transition: opacity 1200ms var(--ease-out); }

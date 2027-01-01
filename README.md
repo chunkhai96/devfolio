@@ -5,7 +5,7 @@ This is a personal portfolio website built on top of [Nuxt 3](https://nuxtjs.org
 
 ## Features
 
-* **The Digital Atelier** — an explorable 3D architectural portfolio (see [DESIGN.md](DESIGN.md)): an arrival atrium with a kinetic sculpture, a project gallery, an engineering lab, a career corridor and a contact terrace
+* **The Digital Atelier** — an explorable 3D architectural portfolio (see [DESIGN.md](DESIGN.md)): an arrival atrium with an interactive AI core, a project gallery, an engineering lab, a career corridor and a contact terrace
 * Point-and-click exploration with routed camera travel, discoverable markers, a room guide with floor plan, and deep links (`/#work/devfolio`, `/#experience`, `/#contact`…)
 * Readable HTML panels for every exhibit; keyboard, Escape/back and reduced-motion support
 * Text view at `/overview` (also the automatic fallback when WebGL 2 is unavailable)
@@ -29,7 +29,7 @@ All world art is generated from code, so it is reproducible and reviewable.
 | `blender/pipeline.py` | Hidden-face culling, lightmap UVs, Cycles bake, glTF export, preview renders |
 | `blender/encode.py` | OIDN denoise + soft-knee encoding of lightmaps (decoded in `three/materials.ts`) |
 | `blender/publish.sh` | WebP lightmaps (desktop + mobile), textures, meshopt-compressed `world.glb` → `public/atelier/` |
-| `three/` | Runtime: engine, materials (lightmap decode, box-projected reflections), kinetic sculpture, sky, camera rig |
+| `three/` | Runtime: engine, materials (lightmap decode, box-projected reflections), AI core, sky, camera rig |
 
 Rebuild the world after editing `blender/world.py` (needs Blender 5.x; ~10 min on Apple Silicon):
 

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 /**
- * Start-up state for the 3D atelier: a centred veil over the page with a miniature Kinetic Field
- * (the atrium's titanium droplets on fine cables), the current build step and honest progress.
+ * Start-up state for the 3D atelier: a centred veil over the page with a miniature of the
+ * atrium's AI core (particles inside three gimbal rings), the current build step and honest progress.
  * Server-rendered, and every animation is CSS on the compositor, so it moves from the first paint
  * and keeps moving while the page is busy. Visitors can always step past it: "Browse while it
  * loads" swaps it for a compact status pill, and the text view is one link away.
@@ -22,34 +22,29 @@ const STEPS = {
 const step = computed(() => STEPS[st.loadStage.value ?? 'start'])
 const pct = computed(() => Math.round(st.progress.value * 100))
 
-// three rows of droplets for depth; the phase offset along each row makes the slow travelling wave
-const COLS = 13
-const ROWS = [
-  { len: 52, size: 5, opacity: 0.34, shift: 0.5 },
-  { len: 68, size: 7, opacity: 0.6, shift: 0.25 },
-  { len: 84, size: 8, opacity: 0.95, shift: 0 },
-]
-const drops = ROWS.flatMap((r, row) => Array.from({ length: COLS }, (_, col) => ({
-  key: `${row}-${col}`,
-  style: {
-    left: `${((col + 0.5 + r.shift) / (COLS + 0.5)) * 100}%`,
-    height: `${r.len}px`,
-    opacity: r.opacity,
-    '--size': `${r.size}px`,
-    '--delay': `${-(col * 0.28 + row * 0.6).toFixed(2)}s`,
-    // resting pose for reduced motion: the same wave, held still
-    '--rest': `${(7 * Math.sin(col * 0.55 + row * 0.9)).toFixed(1)}px`,
-  },
-})))
+// an even spiral of points over a sphere, drawn flat: nearer points are larger and brighter
+const DOTS = 90
+const dots = Array.from({ length: DOTS }, (_, i) => {
+  const y = 1 - 2 * (i + 0.5) / DOTS
+  const r = Math.sqrt(1 - y * y)
+  const a = i * 2.399963
+  const near = Math.sin(a) * r * 0.5 + 0.5
+  return { cx: +(Math.cos(a) * r * 30).toFixed(1), cy: +(y * 30).toFixed(1), r: +(0.45 + near * 0.75).toFixed(2), o: +(0.25 + near * 0.7).toFixed(2) }
+})
 </script>
 
 <template>
   <Transition name="veil">
     <div v-if="loading && !skipped" class="veil">
       <div class="veil-inner">
-        <div class="field" aria-hidden="true">
-          <span v-for="d in drops" :key="d.key" class="cord" :style="d.style"><span class="drop" /></span>
-        </div>
+        <svg class="orb" viewBox="-60 -60 120 120" aria-hidden="true">
+          <defs><radialGradient id="core-heart"><stop offset="0" stop-color="#f2f0e9" /><stop offset="0.35" stop-color="#e6dfd3" stop-opacity="0.6" /><stop offset="1" stop-color="#9ad8d6" stop-opacity="0" /></radialGradient></defs>
+          <circle r="17" class="heart" />
+          <g class="shell"><circle v-for="(d, i) in dots" :key="i" :cx="d.cx" :cy="d.cy" :r="d.r" :opacity="d.o" /></g>
+          <g class="tilt t1"><circle r="40" class="ring" /></g>
+          <g class="tilt t2"><circle r="47" class="ring marks" /></g>
+          <g class="tilt t3"><circle r="54" class="ring" /></g>
+        </svg>
         <p class="eyebrow">The Digital Atelier</p>
         <p class="step" role="status">
           <span class="sr-only">Loading the 3D atelier: </span>{{ step[1] }}
@@ -91,29 +86,20 @@ const drops = ROWS.flatMap((r, row) => Array.from({ length: COLS }, (_, col) => 
 }
 .veil-inner { display: flex; flex-direction: column; align-items: center; width: min(320px, 100%); text-align: center; }
 
-/* miniature Kinetic Field: a ceiling line, light from the oculus above, droplets on cables */
-.field {
-  position: relative; width: 280px; height: 140px; margin-bottom: 26px; overflow: hidden;
-  border-top: 1px solid rgba(138, 150, 158, 0.35);
-  background: radial-gradient(55% 90% at 50% 0%, rgba(230, 223, 211, 0.1) 0%, rgba(230, 223, 211, 0) 72%);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
-}
-.cord {
-  position: absolute; top: -20px; width: 1px; padding-top: 20px; box-sizing: content-box;
-  background: linear-gradient(180deg, rgba(138, 150, 158, 0) 0%, rgba(138, 150, 158, 0.55) 60%);
-  transform: translateY(var(--rest)); will-change: transform;
-  animation: drift 3.6s ease-in-out var(--delay) infinite;
-}
-.drop {
-  position: absolute; left: 50%; bottom: calc(var(--size) * -0.9); width: var(--size); height: var(--size);
-  margin-left: calc(var(--size) / -2); border-radius: 0 50% 50% 50%; transform: rotate(45deg);
-  background: radial-gradient(circle at 34% 34%, var(--porcelain) 0%, var(--titanium) 52%, var(--graphite) 100%);
-}
-@keyframes drift {
-  0%, 100% { transform: translateY(-9px); }
-  50% { transform: translateY(9px); }
-}
+/* miniature AI core */
+.orb { width: 168px; height: 168px; margin-bottom: 22px; overflow: visible; }
+.orb g { transform-origin: 0 0; }
+.shell { fill: var(--ice-cyan); animation: spin 26s linear infinite; }
+.heart { fill: url(#core-heart); opacity: 0.6; transform-origin: 0 0; animation: breathe 3.2s ease-in-out infinite; }
+.ring { fill: none; stroke: var(--titanium); stroke-width: 0.8; }
+.marks { stroke: var(--mist); stroke-width: 2.4; stroke-dasharray: 0.5 3.6; opacity: 0.7; }
+.t1 { transform: rotate(-24deg) scaleY(0.34); animation: gimbal1 9s ease-in-out infinite alternate; }
+.t2 { transform: rotate(12deg) scaleY(0.2); animation: gimbal2 12s ease-in-out infinite alternate; }
+.t3 { transform: rotate(58deg) scaleY(0.42); animation: gimbal3 10s ease-in-out infinite alternate; }
+@keyframes breathe { 50% { opacity: 0.95; transform: scale(1.25); } }
+@keyframes gimbal1 { to { transform: rotate(28deg) scaleY(0.62); } }
+@keyframes gimbal2 { to { transform: rotate(-16deg) scaleY(0.36); } }
+@keyframes gimbal3 { to { transform: rotate(104deg) scaleY(0.2); } }
 
 .eyebrow { margin: 0 0 10px; font-family: var(--font-mono); font-size: 0.6875rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--titanium); }
 .step { margin: 0; font-family: var(--font-display); font-size: 1.375rem; font-weight: 500; letter-spacing: -0.01em; color: var(--porcelain); min-height: 1.4em; }
@@ -152,12 +138,12 @@ const drops = ROWS.flatMap((r, row) => Array.from({ length: COLS }, (_, col) => 
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cord, .spin { animation: none; }
+  .orb *, .spin { animation: none; }
   .track::after, .ptrack::after { display: none; }
   .spin { border-color: rgba(154, 216, 214, 0.5); }
 }
 @media (max-width: 420px) {
-  .field { width: 240px; height: 128px; }
+  .orb { width: 148px; height: 148px; }
   .step { font-size: 1.25rem; }
 }
 </style>

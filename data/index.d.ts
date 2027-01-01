@@ -32,6 +32,13 @@ type TalkItem = {
   slide?: string
 }
 
+type CoreFact = {
+  text: string
+  /** label of the button that opens `link` */
+  action: string
+  link: import('../utils/atelier').PanelKey
+}
+
 type AchievementItem = {
   title: string
   provider: string
@@ -53,5 +60,6 @@ export type {
   ExperienceTimelineItem,
   TalkItem,
   AchievementItem,
+  CoreFact,
   ExternalLinkItem,
 }
