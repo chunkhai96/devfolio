@@ -23,6 +23,8 @@ export interface Station {
   portrait: Pose
   /** optional recomposition for wide portrait screens (tablets) */
   tablet?: Pose
+  /** optional recomposition for phones held sideways, where the room guide takes the left 40% */
+  sideways?: Pose
 }
 
 const pose = (pos: Vector3, target: Vector3, fov: number, shiftX = 0, shiftY = 0): Pose =>
@@ -52,8 +54,11 @@ export const ZONE_STATIONS: Record<Zone, Station> = {
   },
   corridor: {
     id: 'corridor', zone: 'corridor',
-    landscape: pose(b(2.8, 13.4, 1.75), b(-3.0, 24.6, 1.8), 58, -0.1, 0.04),
-    portrait: pose(b(0.4, 10.6, 1.7), b(-0.2, 26.0, 1.7), 68, 0.0, 0.12),
+    // just inside the door, turned to the first niche: the latest role is the largest thing in view
+    landscape: pose(b(3.0, 10.4, 1.75), b(-3.0, 18.0, 1.8), 64, -0.15, 0.04),
+    portrait: pose(b(3.0, 10.4, 1.75), b(-3.0, 13.9, 1.8), 76, 0.0, 0.12),
+    tablet: pose(b(3.0, 10.2, 1.75), b(-3.0, 14.1, 1.8), 70, 0.0, 0.12),
+    sideways: pose(b(3.0, 10.4, 1.75), b(-3.0, 15.0, 1.8), 66, -0.15, 0.04),
   },
   terrace: {
     id: 'terrace', zone: 'terrace',

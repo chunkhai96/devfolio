@@ -39,6 +39,14 @@ export const projects = project.projectItems.map((p, i) => ({
   ...p, index: i, slug: slug(p.title), imageSrc: p.imageSrc.startsWith('/') ? p.imageSrc : '/' + p.imageSrc,
 }))
 
+/** framed certificates modelled on the corridor wall (blender/world.py) */
+const CERT_FRAMES = 8
+/** lower frame nearest the entrance: the one fully in view from the corridor's arrival pose. It carries the marker
+ *  and always holds the first certificate in the list */
+const LEAD_FRAME = 4
+/** frame <-> certificate index: the first certificate trades places with whichever sits in the lead frame */
+const certFrame = (i: number) => (i === 0 ? LEAD_FRAME : i === LEAD_FRAME ? 0 : i)
+
 export const achievements = achievement.achievementItems.map(a => ({
   ...a, imageSrc: a.imageSrc.startsWith('/') ? a.imageSrc : '/' + a.imageSrc,
 }))
@@ -58,7 +66,8 @@ export function buildContent(): AtelierContent {
     keyPoints,
     tech: whatido.techStackItems.map(t => ({ text: t.text, svg: iconUrl(t.icon) })),
     experience: experience.timelineItems.map(e => ({ title: e.title, company: e.company, duration: e.duration })),
-    achievements: achievements.map(a => ({ title: a.title, provider: a.provider, imageSrc: a.imageSrc })),
+    // in frame order, left to right along the wall
+    achievements: achievements.map((_, k) => achievements[certFrame(k)] ?? achievements[k]).map(a => ({ title: a.title, provider: a.provider, imageSrc: a.imageSrc })),
     talks: talks.map(t => ({ title: t.title, imageSrc: t.imageSrc })),
   }
 }
@@ -89,24 +98,23 @@ export function buildInteractables(): Interactable[] {
   ]
   projects.forEach((p, i) => list.push({ id: `project-${i}`, hit: `hit_project_${i}`, zone: 'gallery', label: p.title, kind: 'exhibit', screen: `screen_project_${i}` }))
   whatido.roles.forEach((r, i) => list.push({ id: `cap-${i}`, hit: `hit_cap_${i}`, zone: 'lab', label: r, kind: 'exhibit', screen: `screen_cap_${i}` }))
-  const n = experience.timelineItems.length
-  experience.timelineItems.forEach((_, niche) => {
-    const item = experience.timelineItems[n - 1 - niche]
+  // latest role first: it takes the niche nearest the atrium, which fills the view on arrival
+  experience.timelineItems.forEach((item, niche) => {
     list.push({ id: `role-${niche}`, hit: `hit_role_${niche}`, zone: 'corridor', label: item.title, kind: 'exhibit', screen: `screen_role_${niche}` })
   })
-  achievements.forEach((a, k) => list.push({ id: `cert-${k}`, hit: `hit_cert_${k}`, zone: 'corridor', label: k === 1 ? `Certifications (${achievements.length})` : a.title, kind: 'exhibit', screen: `screen_cert_${k}`, marker: k === 1 }))
+  achievements.slice(0, CERT_FRAMES).forEach((_, k) => list.push({ id: `cert-${k}`, hit: `hit_cert_${k}`, zone: 'corridor', label: k === LEAD_FRAME ? `Certifications (${achievements.length})` : (achievements[certFrame(k)] ?? achievements[k]).title, kind: 'exhibit', screen: `screen_cert_${k}`, marker: k === LEAD_FRAME }))
   return list
 }
 
-/** Which panel an interactable opens. Role niches are oldest-first; experience data is newest-first. */
+/** Which panel an interactable opens. Role niches follow the experience data: newest first. */
 export function panelFor(id: string): PanelKey | null {
   let m: RegExpMatchArray | null
   if ((m = id.match(/^project-(\d+)$/))) return { type: 'project', index: +m[1] }
   if ((m = id.match(/^cap-(\d+)$/))) return { type: 'capabilities', focus: +m[1] }
   if (id === 'stack') return { type: 'capabilities', focus: 'stack' }
   if (id === 'talk') return { type: 'talks' }
-  if ((m = id.match(/^role-(\d+)$/))) return { type: 'experience', focus: experience.timelineItems.length - 1 - +m[1] }
-  if ((m = id.match(/^cert-(\d+)$/))) return { type: 'achievements', focus: +m[1] }
+  if ((m = id.match(/^role-(\d+)$/))) return { type: 'experience', focus: +m[1] }
+  if ((m = id.match(/^cert-(\d+)$/))) return { type: 'achievements', focus: certFrame(+m[1]) }
   if (id === 'contact') return { type: 'contact' }
   return null
 }
@@ -116,8 +124,8 @@ export function exhibitFor(p: PanelKey): string {
   switch (p.type) {
     case 'project': return `project-${p.index}`
     case 'capabilities': return p.focus === 'stack' ? 'stack' : `cap-${p.focus ?? 0}`
-    case 'experience': return `role-${experience.timelineItems.length - 1 - (p.focus ?? 0)}`
-    case 'achievements': return `cert-${p.focus ?? 0}`
+    case 'experience': return `role-${p.focus ?? 0}`
+    case 'achievements': return `cert-${Math.min(certFrame(p.focus ?? 0), CERT_FRAMES - 1)}`
     case 'talks': return 'talk'
     case 'contact': return 'contact'
   }

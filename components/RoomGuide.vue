@@ -31,7 +31,7 @@ const GUIDE: Record<Zone, { blurb?: string, items?: Item[], sections?: Section[]
     ],
   },
   corridor: {
-    blurb: `${experience.timelineItems.length} roles in chronological order, and ${achievements.length} certifications.`,
+    blurb: `${experience.timelineItems.length} roles, latest first, and ${achievements.length} certifications.`,
     items: [
       ...experience.timelineItems.map((e, i) => ({ label: e.title, meta: e.duration.split(' - ')[0].replace(/^\w+ /, ''), panel: { type: 'experience', focus: i } as PanelKey })),
       { label: `Certifications (${achievements.length})`, meta: '—', panel: { type: 'achievements' } },

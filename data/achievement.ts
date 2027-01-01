@@ -2,7 +2,14 @@ import type { AchievementItem } from '.'
 
 const show: boolean = true
 const title: string = 'Achievements and Certifications'
+// the corridor wall frames the first eight; the panel and text view list them all
 const achievementItems: Array<AchievementItem> = [
+  {
+    title: 'Google Cloud Certified Professional Cloud Architect',
+    provider: 'Google Cloud',
+    link: 'https://www.credly.com/badges/c451c3e5-ba25-481f-8fd8-a78bc0cf1d7b/public_url',
+    imageSrc: 'images/google-cloud-architect-badge.webp'
+  },
   {
     title: 'Microsoft Certified: Azure Fundamentals',
     provider: 'Microsoft',

@@ -452,9 +452,9 @@ export class AtelierEngine {
       } else if (name === 'screen_talk') {
         if (c.talks[0]) jobs.push(drawTalk(c.talks[0], aspect).then(cv => set(cv, 1.0)))
       } else if ((m = name.match(/^screen_role_(\d)/))) {
-        const i = +m[1] // niche 0 = oldest role
+        const i = +m[1] // niche 0, nearest the atrium = latest role
         const n = c.experience.length
-        const r = c.experience[n - 1 - i]
+        const r = c.experience[i]
         if (r) set(drawRole(r, i + 1, n, aspect), 0.95)
       } else if ((m = name.match(/^screen_cert_(\d)/))) {
         const i = +m[1]
@@ -744,7 +744,7 @@ export class AtelierEngine {
   private stationPose(zone: Zone): Pose {
     const st = ZONE_STATIONS[zone]
     const tablet = this.portrait && this.size.x / this.size.y > 0.6
-    const p = this.portrait ? (tablet && st.tablet ? st.tablet : st.portrait) : st.landscape
+    const p = this.portrait ? (tablet && st.tablet ? st.tablet : st.portrait) : (st.sideways && this.size.y < 500 ? st.sideways : st.landscape)
     // keep the room composed in the area the room guide leaves free (atrium is authored around the hero)
     const guide = !this.portrait && zone !== 'atrium' ? this.inset.left / this.size.x : 0
     // on phones the guide is a bottom sheet: lift the room into the space above it
@@ -983,9 +983,9 @@ export class AtelierEngine {
       }
       placed.push({ x, y })
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
-      // open the label away from the right edge, and away from the AI core when there is room on the left
+      // open the label away from the right edge (towards the roomier side on phones), and away from the AI core when there is room on the left
       const nearOrb = !!orb && x < orb.x && x + 180 > orb.x - orb.r && Math.abs(y - orb.y) < orb.r && x > (this.inset.left ? 490 : 180)
-      const flip = x > W - 280 || nearOrb ? '1' : '0'
+      const flip = (x > W - 280 && x > W / 2) || nearOrb ? '1' : '0'
       if (el.dataset.flip !== flip) el.dataset.flip = flip
       if (el.dataset.vis !== '1') { el.dataset.vis = '1'; el.style.opacity = '1'; el.style.pointerEvents = 'auto'; el.tabIndex = 0; el.removeAttribute('aria-hidden') }
       el.dataset.hover = (this.hovered === id || this.keyFocused === id) ? '1' : '0'
