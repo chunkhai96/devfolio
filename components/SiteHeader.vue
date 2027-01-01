@@ -112,9 +112,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   position: fixed; top: 72px; right: 16px; left: 16px; max-width: 420px; margin-left: auto;
   background: var(--panel); border: 1px solid var(--panel-border); border-radius: 14px; padding: 8px;
   display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); overflow-y: auto;
 }
 .menu-item {
-  display: flex; align-items: baseline; gap: 12px; min-height: 52px; padding: 14px 14px; border-radius: 10px;
+  flex: none; display: flex; align-items: baseline; gap: 12px; min-height: 52px; padding: 14px 14px; border-radius: 10px;
   font-family: var(--font-display); font-size: 1.2rem; font-weight: 500; color: var(--porcelain); text-align: left;
 }
 .menu-item:hover { background: rgba(215, 223, 223, 0.05); }
@@ -131,5 +132,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 @media (max-width: 640px) {
   .site-header { padding: 0 16px; height: 64px; }
   .menu-sheet { top: 64px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu-sheet { top: 64px; max-height: calc(100dvh - 72px); }
+  .menu-item { min-height: 36px; padding: 6px 14px; font-size: 1.05rem; }
+  .menu-foot { padding-top: 6px; margin-top: 2px; }
 }
 </style>

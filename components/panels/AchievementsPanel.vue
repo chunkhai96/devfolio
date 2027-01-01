@@ -34,6 +34,7 @@ watch(() => props.focus, (f) => {
   transition: border-color 180ms, background-color 180ms; scroll-margin: 24px;
 }
 .certs a:hover { border-color: rgba(154, 216, 214, 0.5); background: rgba(215, 223, 223, 0.03); }
+.certs li { scroll-margin: 40px; }
 .certs li.on a { border-color: rgba(154, 216, 214, 0.6); }
 .logo { display: grid; place-items: center; height: 52px; border-radius: 8px; background: #ece9e1; padding: 6px 8px; }
 .logo img { max-width: 100%; max-height: 40px; object-fit: contain; }

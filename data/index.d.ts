@@ -25,6 +25,8 @@ export type ExperienceTimelineItem = {
 
 type TalkItem = {
   title: string
+  /** compact label for narrow screens */
+  shortTitle?: string
   imageSrc: string
   youtube?: string
   slide?: string

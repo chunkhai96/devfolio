@@ -13,9 +13,11 @@ let alive = true
 function insets() {
   const w = window.innerWidth
   const h = window.innerHeight
+  // phones held sideways: guide on the left, panel on the right (see the max-height: 500px rules)
+  if (h <= 500 && w > h) return { right: w * 0.46 + 8, bottom: 0, left: 190, guideBottom: 0 }
   // the desktop guide is a short card over the floor: frame rooms a little right of centre, not past it
   if (w > 900) return { right: Math.min(560, w * 0.42) + 16, bottom: 0, left: 190, guideBottom: 0 }
-  return { right: 0, bottom: h * 0.62, left: 0, guideBottom: w <= 760 ? 190 : 230 }
+  return { right: 0, bottom: h * 0.42, left: 0, guideBottom: w <= 760 ? 190 : 230 }
 }
 
 function onActivate(it: Interactable) {

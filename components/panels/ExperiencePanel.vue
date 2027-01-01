@@ -26,7 +26,7 @@ watch(() => props.focus, (f) => {
 .ptitle { font-family: var(--font-display); font-weight: 600; font-size: clamp(2rem, 2.6vw, 2.6rem); line-height: 1.05; letter-spacing: -0.015em; margin-top: 14px; }
 .tl { margin-top: 30px; position: relative; padding-left: 26px; }
 .tl::before { content: ''; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 1px; background: linear-gradient(to bottom, rgba(154, 216, 214, 0.6), rgba(138, 150, 158, 0.2)); }
-.tl li { position: relative; padding: 0 0 30px; scroll-margin: 24px; }
+.tl li { position: relative; padding: 0 0 30px; scroll-margin: 40px; }
 .node { position: absolute; left: -26px; top: 6px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--titanium); background: var(--ink); }
 .tl li:first-child .node, .tl li.on .node { border-color: var(--ice-cyan); background: var(--ice-cyan); }
 .when { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--titanium); }

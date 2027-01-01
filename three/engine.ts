@@ -10,7 +10,7 @@ import { Sculpture } from './sculpture'
 import { createSky } from './sky'
 import { createShaft } from './shaft'
 import { loadProps } from './props'
-import { ShiftCamera, CameraRig } from './camera'
+import { ShiftCamera, CameraRig, type Look } from './camera'
 import {
   type AtelierContent, drawProject, drawIndex, drawContact, drawCapability, drawStack, drawTalk, drawRole, drawCert, toTexture, screenMaterial,
 } from './screens'
@@ -148,7 +148,11 @@ export class AtelierEngine {
   private exposure = 1
   private exposureTarget = 1
   private markers = new Map<string, HTMLElement>()
-  private drag: { x: number, y: number, moved: boolean, id: number } | null = null
+  private drag: { x: number, y: number, x0: number, y0: number, moved: boolean, id: number } | null = null
+  /** the last press turned into a drag, so the click that follows it is not a selection */
+  private dragged = false
+  /** where the visitor was looking when they opened an exhibit, restored when they close it */
+  private lookBack: Look | null = null
   private time = 0
   private size = new THREE.Vector2(1, 1)
   private inset = { right: 0, bottom: 0, left: 0, guideBottom: 0 }
@@ -567,9 +571,13 @@ export class AtelierEngine {
   // --- interaction ------------------------------------------------------------
   private bindEvents() {
     const c = this.o.canvas
-    c.addEventListener('pointermove', this.onPointerMove)
-    c.addEventListener('pointerdown', this.onPointerDown)
+    // the stage holds the canvas and the markers, so a swipe may start on a marker label too
+    const stage = c.parentElement ?? c
+    stage.addEventListener('pointermove', this.onPointerMove)
+    stage.addEventListener('pointerdown', this.onPointerDown)
+    stage.addEventListener('click', this.onClickCapture, true)
     window.addEventListener('pointerup', this.onPointerUp)
+    window.addEventListener('pointercancel', this.onPointerCancel)
     c.addEventListener('pointerleave', this.onPointerLeave)
     window.addEventListener('resize', this.resize)
   }
@@ -581,12 +589,17 @@ export class AtelierEngine {
     if (this.drag && this.drag.id === e.pointerId) {
       const dx = (e.clientX - this.drag.x) / r.width
       const dy = (e.clientY - this.drag.y) / r.height
-      if (Math.abs(dx) + Math.abs(dy) > 0.006) this.drag.moved = true
+      // measured from where the press began, so slow swipes count as well as fast ones
+      if (!this.drag.moved && Math.hypot(e.clientX - this.drag.x0, e.clientY - this.drag.y0) > 6) {
+        this.drag.moved = this.dragged = true
+        this.o.canvas.setPointerCapture(e.pointerId)   // keep turning when the pointer crosses a marker or panel
+      }
       if (this.drag.moved && !this.panelOpen) this.rig.look(dx, dy)
       this.drag.x = e.clientX
       this.drag.y = e.clientY
     }
-    if (e.pointerType === 'mouse') {
+    // over a marker, the marker itself reports hover (see setFocus)
+    if (e.pointerType === 'mouse' && e.target === this.o.canvas) {
       this.pointerNdc.set(nx, ny)
       this.pointerDirty = true
       this.rig.pointer(-nx, -ny)
@@ -594,13 +607,25 @@ export class AtelierEngine {
   }
 
   private onPointerDown = (e: PointerEvent) => {
-    this.drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }
+    if (this.drag && !e.isPrimary) return   // a second finger must not take over the swipe
+    this.dragged = false
+    this.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, id: e.pointerId }
+  }
+
+  private onPointerCancel = (e: PointerEvent) => {
+    if (this.drag?.id === e.pointerId) this.drag = null
+  }
+
+  private onClickCapture = (e: MouseEvent) => {
+    if (this.dragged && e.detail > 0) { e.stopPropagation(); e.preventDefault() }   // detail 0 = keyboard
+    this.dragged = false
   }
 
   private onPointerUp = (e: PointerEvent) => {
     const d = this.drag
+    if (!d || d.id !== e.pointerId) return
     this.drag = null
-    if (!d || d.moved || d.id !== e.pointerId || e.target !== this.o.canvas) return
+    if (d.moved || e.target !== this.o.canvas) return
     const r = this.o.canvas.getBoundingClientRect()
     this.pointerNdc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
     const hit = this.pick()
@@ -685,7 +710,10 @@ export class AtelierEngine {
   /** Space reserved by UI (px) so framing keeps subjects clear of panels. */
   setInset(right: number, bottom: number, left = 0, guideBottom = 0) {
     const changed = left !== this.inset.left || guideBottom !== this.inset.guideBottom
+    // rotating the device moves the panel: keep an open exhibit framed in what is left (ignore browser-bar jitter)
+    const reframe = Math.abs(right - this.inset.right) > 60 || Math.abs(bottom - this.inset.bottom) > 60
     this.inset = { right, bottom, left, guideBottom }
+    if (reframe && this.rig && this.focusId && !this.rig.moving) this.focus(this.focusId, true)
     if (changed && this.rig && !this.focusId && !this.rig.moving) this.rig.goTo(this.stationPose(this.zone), [], true)
   }
 
@@ -776,12 +804,13 @@ export class AtelierEngine {
     }
   }
 
-  async goZone(zone: Zone, instant = false) {
+  async goZone(zone: Zone, instant = false, look?: Look) {
     const from = zoneAt(this.rig.pose.pos)
     this.focusId = null
+    this.lookBack = null
     this.setZone(zone)
     this.o.callbacks.onMoving?.(true)
-    await this.rig.goTo(this.stationPose(zone), route(from, zone), instant)
+    await this.rig.goTo(this.stationPose(zone), route(from, zone), instant, look)
     this.o.callbacks.onMoving?.(false)
   }
 
@@ -791,6 +820,8 @@ export class AtelierEngine {
     const pose = this.exhibitPose(it)
     if (!pose) return
     const from = zoneAt(this.rig.pose.pos)
+    if (it.zone !== this.zone) this.lookBack = null
+    else if (!this.focusId && !this.rig.moving) this.lookBack = this.rig.lookOffset
     this.focusId = id
     this.setZone(it.zone)
     this.o.callbacks.onMoving?.(true)
@@ -801,7 +832,7 @@ export class AtelierEngine {
   async unfocus() {
     if (!this.focusId) return
     this.focusId = null
-    await this.goZone(this.zone)
+    await this.goZone(this.zone, false, this.lookBack ?? undefined)
   }
 
   private setZone(z: Zone) {
@@ -998,9 +1029,12 @@ export class AtelierEngine {
     this.disposed = true
     cancelAnimationFrame(this.raf)
     const c = this.o.canvas
-    c.removeEventListener('pointermove', this.onPointerMove)
-    c.removeEventListener('pointerdown', this.onPointerDown)
+    const stage = c.parentElement ?? c
+    stage.removeEventListener('pointermove', this.onPointerMove)
+    stage.removeEventListener('pointerdown', this.onPointerDown)
+    stage.removeEventListener('click', this.onClickCapture, true)
     window.removeEventListener('pointerup', this.onPointerUp)
+    window.removeEventListener('pointercancel', this.onPointerCancel)
     c.removeEventListener('pointerleave', this.onPointerLeave)
     window.removeEventListener('resize', this.resize)
     this.sculpture?.dispose()
