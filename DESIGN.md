@@ -36,6 +36,13 @@ Within the first five seconds, the visitor should perceive:
 
 Do **not** use floating rainbow cubes, default wireframe grids, random glowing spheres, cliché hacker code rain, stock cyberpunk cityscapes, oversaturated purple/cyan gradients, arbitrary particles, placeholder monoliths masquerading as finished artwork, tiny unreadable 3D text, excessively glossy plastic, or gratuitous glassmorphism. Do not use an astronaut/avatar/vehicle merely to make it “game-like.” No progress gates block professional content.
 
+> **Approved exception: the arrival atrium's AI core.** The centrepiece is a glowing particle sphere in titanium rings, with a projected dial, hexagonal shield, light trails and lightning. The rule above still applies everywhere else. Its limits:
+>
+> - **Colour:** ice-cyan at rest. A press heats it through a brief white flash to molten gold, and it always cools back to cyan. No other hues.
+> - **Room:** the atrium's own lights dim and take the core's colour while it is held open, then recover. Other rooms are not affected.
+> - **Content:** it says only what the site's data supports, shows no invented readouts, and its six-fact game never gates content.
+> - **Comfort:** no lightning arcs or flicker under reduced motion.
+
 ---
 
 ## 2. Visual identity
@@ -102,7 +109,7 @@ A single cohesive architectural campus organized around a **central atrium**. Vi
 1. **Arrival Atrium — Identity.** A striking, restrained hero scene with a sculptural object or architectural portal. Andy's name, concise professional positioning, and immediate Explore / View Projects / Contact actions are visible in crisp HTML UI. This is the visual signature and performance priority.
 2. **Project Gallery — Work.** Museum-style exhibit bays or interactive stations displaying actual projects. Each hero project has a distinct object/display treatment; interaction opens a readable case-study panel with screenshots and links.
 3. **AI & Engineering Lab — Capabilities.** A realistic-but-stylized studio/lab area exhibiting systems, tools, or selected technical themes. Use bespoke terminals and diagrams rather than random neon machines or invented technical claims.
-4. **Career Corridor — Experience.** A chronological architectural sequence with curated highlights; professional roles and achievements appear in accessible panels. Use lighting and spatial depth to mark progression rather than a gimmicky level system.
+4. **Career Corridor — Experience.** A reverse-chronological architectural sequence, latest role nearest the entrance and dominant on arrival, with curated highlights; professional roles and achievements appear in accessible panels. Use lighting and spatial depth to mark progression rather than a gimmicky level system.
 5. **Connection Terrace — Contact.** A serene final space with a clear contact call-to-action, accessible links, and a visual conclusion. No requirement to complete a journey to reach it.
 
 These are art-direction anchors, not an exact room count or mandated scene graph. Codex may adjust the geometry and transitions for coherence and performance **without replacing the overall concept**.

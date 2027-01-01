@@ -806,7 +806,7 @@ def build_corridor(B):
   B.bx(o, x0, x1, y0, y1, -0.3, 0.0, 'basalt_floor')
   wing_ceiling(B, o, x0, x1, y0, y1, 'y', slot_w=0.5, slot_from=10.4, slot_to=33.2)
   pw = (y1 - y0) / 19
-  niches = [(y0 + (c + 0.5) * pw, i) for i, c in enumerate((2, 6, 10, 14))]   # oldest role nearest the atrium
+  niches = [(y0 + (c + 0.5) * pw, i) for i, c in enumerate((2, 6, 10, 14))]   # latest role nearest the atrium
   nh = 1.5 * pw
   ops_w = [(cy - nh, cy + nh, 0.9, 3.5) for cy, _ in niches]
   rows_w = [PANEL_Z0, 0.9, 3.5, 5.55, H_WING]

@@ -4,6 +4,7 @@ import type { AtelierEngine, Interactable } from '~/three/engine'
 import { buildContent, buildInteractables, panelFor, hashToState } from '~/utils/atelier'
 
 const st = useAtelier()
+const core = useCore()
 const canvas = ref<HTMLCanvasElement>()
 const interactables = buildInteractables()
 let eng: AtelierEngine | null = null
@@ -13,15 +14,17 @@ let alive = true
 function insets() {
   const w = window.innerWidth
   const h = window.innerHeight
+  // phones held sideways: guide on the left, panel on the right (see the max-height: 500px rules)
+  if (h <= 500 && w > h) return { right: w * 0.46 + 8, bottom: 0, left: 190, guideBottom: 0 }
   // the desktop guide is a short card over the floor: frame rooms a little right of centre, not past it
   if (w > 900) return { right: Math.min(560, w * 0.42) + 16, bottom: 0, left: 190, guideBottom: 0 }
-  return { right: 0, bottom: h * 0.62, left: 0, guideBottom: w <= 760 ? 190 : 230 }
+  return { right: 0, bottom: h * 0.42, left: 0, guideBottom: w <= 760 ? 190 : 230 }
 }
 
 function onActivate(it: Interactable) {
   if (it.kind === 'destination' && it.dest) { st.goZone(it.dest); return }
   if (it.kind === 'feature') {
-    st.showToast('Kinetic Field — titanium droplets on fine cables, slowly re-fitting a surface. Click it again to send a ripple through it.')
+    core.tell()
     return
   }
   const p = panelFor(it.id)
@@ -77,6 +80,7 @@ onMounted(async () => {
         onActivate,
         onZone: (z) => { st.zone.value = z },
         onMoving: (m) => { st.moving.value = m },
+        onCoreOpened: () => core.opened(),
       },
     })
     const i = insets()
@@ -84,6 +88,7 @@ onMounted(async () => {
     await e.init()
     if (!alive) { e.dispose(); return }
     if (markerMap) e.setMarkers(markerMap)
+    e.setCoreProgress(core.found.value, core.total)   // kept when returning from the text view
     st.engine.value = markRaw({
       goZone: (z, instant) => e!.goZone(z, instant),
       focus: (id, instant) => e!.focus(id, instant),
@@ -93,6 +98,8 @@ onMounted(async () => {
       setPanelOpen: (o) => e!.setPanelOpen(o),
       setInset: (r, b) => e!.setInset(r, b),
       setReducedMotion: (v) => e!.setReducedMotion(v),
+      openCore: () => e!.openCore(),
+      setCoreProgress: (f, t) => e!.setCoreProgress(f, t),
     })
     if (import.meta.dev) (window as unknown as { __atelier: AtelierEngine }).__atelier = e
     // catch up with where the viewer is now: the deep link, or wherever they went while the 3D was loading
@@ -128,6 +135,8 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .stage { position: absolute; inset: 0; }
+/* a long press belongs to the AI core, not to the browser's selection or callout menu */
+.stage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1200ms var(--ease-out); touch-action: none; }
 .ready .gl { opacity: 1; }
 </style>

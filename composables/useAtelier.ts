@@ -11,6 +11,8 @@ type EngineHandle = {
   setPanelOpen: (open: boolean) => void
   setInset: (right: number, bottom: number) => void
   setReducedMotion: (v: boolean) => void
+  openCore: () => void
+  setCoreProgress: (found: number, total: number) => void
 }
 
 /**

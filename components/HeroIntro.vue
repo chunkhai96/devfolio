@@ -75,4 +75,17 @@ function explore() {
   .resume { height: 32px; font-size: 0.8125rem; }
   .hero-foot :deep(.social) { flex-wrap: nowrap; gap: 0; }
 }
+/* phones held sideways: a compact left column, leaving the sculpture visible on the right */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero { left: 24px; right: auto; top: 64px; bottom: 8px; transform: none; width: 46%; max-width: 420px; text-align: left; display: flex; flex-direction: column; justify-content: center; }
+  .hero::before { inset: -64px -60px -8px -24px; background: linear-gradient(90deg, rgba(10, 13, 17, 0.88) 0%, rgba(10, 13, 17, 0.72) 65%, rgba(10, 13, 17, 0) 100%); }
+  .hero-name { font-size: 2.2rem; }
+  .hero-desc { margin: 8px 0 0; font-size: 1rem; line-height: 1.35; }
+  .hero-roles { margin-top: 4px; font-size: 0.8rem; }
+  .dot { margin: 0 5px; }
+  .hero-actions { margin-top: 12px; gap: 8px; justify-content: flex-start; }
+  .hero-foot { margin-top: 4px; gap: 4px; justify-content: flex-start; flex-wrap: nowrap; }
+  .hero-foot :deep(.social) { flex-wrap: nowrap; gap: 0; }
+  .rule { display: none; }
+}
 </style>

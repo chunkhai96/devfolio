@@ -44,7 +44,7 @@ function idx(it: Interactable) {
 .markers.is-hidden .marker { pointer-events: none !important; }
 .marker {
   position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 10px;
-  transition: opacity 250ms var(--ease-out); will-change: transform; padding: 0;
+  transition: opacity 250ms var(--ease-out); will-change: transform; padding: 0; touch-action: none;
 }
 .pin { position: relative; width: 22px; height: 22px; margin-left: -11px; margin-top: -11px; flex: none; }
 .pin-ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid #f2f0e9; background: rgba(16, 20, 25, 0.55); -webkit-appearance: none; transition: transform 200ms var(--ease-out), border-color 200ms; }
@@ -82,4 +82,8 @@ function idx(it: Interactable) {
 .marker[data-flip='1'][data-hover='1'] .tag, .marker[data-flip='1']:focus-visible .tag { transform: none; }
 .destination .pin-ring { animation: breathe 3.6s var(--ease-inout) infinite; }
 @keyframes breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(242, 240, 233, 0); } 50% { box-shadow: 0 0 0 6px rgba(242, 240, 233, 0.1); } }
+/* smallest phones: shorter chips, so a centred doorway's label still fits beside its pin */
+@media (max-width: 374px) { .marker { gap: 6px; } .destination .tag { font-size: 0.7rem; padding: 0 8px; gap: 6px; } }
+/* phones held sideways: the room list is right there, so doorways keep only their pins */
+@media (max-height: 500px) and (orientation: landscape) { .destination .tag { display: none; } }
 </style>

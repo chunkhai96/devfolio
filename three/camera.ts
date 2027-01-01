@@ -20,6 +20,11 @@ export class ShiftCamera extends THREE.PerspectiveCamera {
 const ease = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
 
+/** Drag-look offset from the authored pose, in radians. */
+export interface Look { yaw: number, pitch: number }
+
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
 interface Travel {
   curve: THREE.CatmullRomCurve3
   fromTarget: THREE.Vector3
@@ -55,14 +60,20 @@ export class CameraRig {
 
   get moving() { return !!this.travel }
 
-  goTo(to: Pose, via: THREE.Vector3[] = [], instant = false): Promise<void> {
+  /** where the visitor is currently looking, relative to the authored pose */
+  get lookOffset(): Look { return { yaw: wrapAngle(this.yawT), pitch: this.pitchT } }
+
+  goTo(to: Pose, via: THREE.Vector3[] = [], instant = false, look: Look = { yaw: 0, pitch: 0 }): Promise<void> {
     if (this.travel) this.travel.resolve()
-    this.yawT = 0
-    this.pitchT = 0
+    // drop whole turns, then unwind the short way round
+    this.yaw = look.yaw + wrapAngle(this.yaw - look.yaw)
+    this.yawT = look.yaw
+    this.pitchT = look.pitch
     if (instant || this.reducedMotion) {
       this.copyPose(to)
       this.travel = null
-      this.yaw = this.pitch = 0
+      this.yaw = look.yaw
+      this.pitch = look.pitch
       this.apply()
       return Promise.resolve()
     }
@@ -91,8 +102,9 @@ export class CameraRig {
   /** drag-look in normalised units (fraction of viewport) */
   look(dx: number, dy: number) {
     // "grab the world": the scene follows the pointer (like Street View / 360 photos), not FPS mouse-look
-    this.yawT = THREE.MathUtils.clamp(this.yawT + dx * 1.4, -0.42, 0.42)
-    this.pitchT = THREE.MathUtils.clamp(this.pitchT + dy * 0.8, -0.16, 0.2)
+    // all the way round: every room has exhibits beside and behind its overview station
+    this.yawT += dx * 1.4
+    this.pitchT = THREE.MathUtils.clamp(this.pitchT + dy * 0.8, -0.45, 0.5)
   }
 
   pointer(nx: number, ny: number) { this.parT.set(nx, ny) }
@@ -162,6 +174,7 @@ export class CameraRig {
     cam.shiftX = p.shiftX + this.shiftBiasCur.x
     cam.shiftY = p.shiftY + this.shiftBiasCur.y
     cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()   // markers and picking read the camera before the next render
   }
 
   private clonePose(p: Pose): Pose {

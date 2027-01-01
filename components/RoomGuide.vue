@@ -4,16 +4,18 @@ import type { PanelKey } from '~/utils/atelier'
 import { ZONE_META, type Zone } from '~/three/meta'
 
 const st = useAtelier()
-interface Item { label: string, meta?: string, panel?: PanelKey, zone?: Zone, href?: string }
+interface Item { label: string, short?: string, meta?: string, panel?: PanelKey, zone?: Zone, href?: string }
 
-const GUIDE: Record<Zone, { blurb: string, items: Item[] }> = {
+interface Section { title?: string, items: Item[] }
+
+const GUIDE: Record<Zone, { blurb?: string, items?: Item[], sections?: Section[] }> = {
   atrium: {
     blurb: 'Choose a room, or select a doorway in the scene.',
     items: [
-      { label: 'Project Gallery', meta: '02', zone: 'gallery' },
-      { label: 'Engineering Lab', meta: '03', zone: 'lab' },
-      { label: 'Career Corridor', meta: '04', zone: 'corridor' },
-      { label: 'Connection Terrace', meta: '05', zone: 'terrace' },
+      { label: 'Project Gallery', short: ZONE_META.gallery.short, meta: '02', zone: 'gallery' },
+      { label: 'Engineering Lab', short: ZONE_META.lab.short, meta: '03', zone: 'lab' },
+      { label: 'Career Corridor', short: ZONE_META.corridor.short, meta: '04', zone: 'corridor' },
+      { label: 'Connection Terrace', short: ZONE_META.terrace.short, meta: '05', zone: 'terrace' },
     ],
   },
   gallery: {
@@ -21,15 +23,15 @@ const GUIDE: Record<Zone, { blurb: string, items: Item[] }> = {
     items: projects.map((p, i) => ({ label: p.title, meta: String(i + 1).padStart(2, '0'), panel: { type: 'project', index: i } as PanelKey })),
   },
   lab: {
-    blurb: 'What I do: three disciplines, the tools behind them, and a talk.',
-    items: [
-      ...whatido.roles.map((r, i) => ({ label: r, meta: String(i + 1).padStart(2, '0'), panel: { type: 'capabilities', focus: i } as PanelKey })),
-      { label: 'Tools in daily use', meta: String(whatido.roles.length + 1).padStart(2, '0'), panel: { type: 'capabilities', focus: 'stack' } },
-      ...(talks.length ? [{ label: talks.length === 1 ? 'Talk: ' + talks[0].title : 'Talks', meta: String(whatido.roles.length + 2).padStart(2, '0'), panel: { type: 'talks' } as PanelKey }] : []),
+    sections: [
+      // numbers match the numbered consoles in the scene, so only the roles carry one
+      { title: 'What I do', items: whatido.roles.map((r, i) => ({ label: r, meta: String(i + 1).padStart(2, '0'), panel: { type: 'capabilities', focus: i } as PanelKey })) },
+      { title: 'Toolkit', items: [{ label: 'Tools in daily use', panel: { type: 'capabilities', focus: 'stack' } }] },
+      ...(talks.length ? [{ title: 'Speaking', items: [{ label: talks.length === 1 ? talks[0].title : 'Talks', short: talks.length === 1 ? talks[0].shortTitle : undefined, panel: { type: 'talks' } as PanelKey }] }] : []),
     ],
   },
   corridor: {
-    blurb: `${experience.timelineItems.length} roles in chronological order, and ${achievements.length} certifications.`,
+    blurb: `${experience.timelineItems.length} roles, latest first, and ${achievements.length} certifications.`,
     items: [
       ...experience.timelineItems.map((e, i) => ({ label: e.title, meta: e.duration.split(' - ')[0].replace(/^\w+ /, ''), panel: { type: 'experience', focus: i } as PanelKey })),
       { label: `Certifications (${achievements.length})`, meta: '—', panel: { type: 'achievements' } },
@@ -45,6 +47,7 @@ const GUIDE: Record<Zone, { blurb: string, items: Item[] }> = {
 }
 
 const guide = computed(() => GUIDE[st.zone.value])
+const sections = computed<Section[]>(() => guide.value.sections ?? [{ items: guide.value.items ?? [] }])
 const titleEl = ref<HTMLElement>()
 // entering a new room replaces the list; keep keyboard users anchored on the room heading
 watch(() => st.zone.value, () => nextTick(() => {
@@ -59,7 +62,7 @@ function pick(it: Item) {
 }
 </script>
 <template>
-  <section class="guide" :class="{ collapsed }" aria-label="Room guide">
+  <section class="guide" :class="{ collapsed, hub: st.zone.value === 'atrium' }" aria-label="Room guide">
     <div class="head">
       <div>
         <p class="eyebrow"><span class="cyan">{{ ZONE_META[st.zone.value].index }}</span> / 05</p>
@@ -72,21 +75,27 @@ function pick(it: Item) {
     </div>
     <div v-show="!collapsed" class="body">
       <FloorPlan class="plan" />
-      <p class="blurb">{{ guide.blurb }}</p>
-      <ul class="items">
-        <li v-for="it in guide.items" :key="it.label">
-          <a v-if="it.href" :href="it.href" target="_blank" rel="noopener" class="item">
-            <span class="label">{{ it.label }}</span><Icon name="arrow-up-right" :size="14" />
-          </a>
-          <button v-else type="button" class="item" @click="pick(it)">
-            <span v-if="it.meta" class="meta">{{ it.meta }}</span>
-            <span class="label">{{ it.label }}</span>
-            <Icon name="arrow-right" :size="14" />
-          </button>
-        </li>
-      </ul>
-      <button v-if="st.zone.value !== 'atrium'" type="button" class="back" @click="st.goZone('atrium')">
-        <Icon name="arrow-left" :size="14" />Back to the atrium
+      <p v-if="guide.blurb" class="blurb">{{ guide.blurb }}</p>
+      <div class="sections" :class="{ grouped: sections.length > 1 }">
+        <section v-for="sec in sections" :key="sec.title ?? st.zone.value" class="section">
+          <h3 v-if="sec.title" class="section-title">{{ sec.title }}</h3>
+          <ul class="items">
+            <li v-for="it in sec.items" :key="it.label">
+              <a v-if="it.href" :href="it.href" target="_blank" rel="noopener" class="item">
+                <span class="label">{{ it.label }}</span><Icon name="arrow-up-right" :size="14" />
+              </a>
+              <button v-else type="button" class="item" @click="pick(it)">
+                <span v-if="it.meta" class="meta">{{ it.meta }}</span>
+                <span class="label" :class="{ 'label-long': it.short }">{{ it.label }}</span>
+                <span v-if="it.short" class="label label-short">{{ it.short }}</span>
+                <Icon name="arrow-right" :size="14" />
+              </button>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <button v-if="st.zone.value !== 'atrium'" type="button" class="back" aria-label="Back to the atrium" @click="st.goZone('atrium')">
+        <Icon name="arrow-left" :size="14" /><span class="back-long">Back to the atrium</span><span class="back-short">Atrium</span>
       </button>
     </div>
   </section>
@@ -121,21 +130,69 @@ function pick(it: Item) {
 }
 .meta { font-family: var(--font-mono); font-size: 0.7rem; color: var(--titanium); min-width: 30px; }
 .label { flex: 1; }
+.label-short { display: none; }
+.section-title { margin-top: 12px; font-family: var(--font-mono); font-size: 0.68rem; font-weight: 400; color: var(--titanium); }
+.section-title + .items { margin-top: 5px; }
 .back { margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--mist); min-height: 36px; }
 .back:hover { color: #fff; }
+.back-short { display: none; }
 .collapsed { width: auto; padding-bottom: 16px; }
 @media (max-height: 760px) { .plan { display: none; } }
 @media (max-width: 900px) {
   .guide { left: 12px; right: 12px; bottom: 12px; width: auto; padding: 12px 14px; }
   .plan { display: none; }
   .blurb { display: none; }
-  /* phones: every item fully visible as a two-column grid, scrolling vertically if a room has many */
-  .items li { display: flex; }   /* cards fill their row: every card in the grid is the same height */
-  .items { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 6px; border-top: 0; margin-top: 10px; max-height: 38vh; overflow-y: auto; scrollbar-width: none; }
-  /* number sits above the title so narrow cards keep titles to two lines */
-  .item { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; border: 1px solid var(--hairline); border-radius: 10px; padding: 7px 10px; min-height: 44px; font-size: 0.82rem; line-height: 1.25; }
+  .title { font-size: 1.125rem; margin-top: 2px; white-space: nowrap; }
+  /* the way back sits in the header row, so it costs the scene no height */
+  .back { position: absolute; top: 12px; right: 66px; margin: 0; min-height: 44px; padding: 0 6px; gap: 6px; font-size: 0.82rem; }
+  .back-long { display: none; }
+  .back-short { display: inline; }
+  /* every item visible as a compact two-column grid, scrolling vertically if a room has many */
+  .items { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-top: 0; margin-top: 8px; }
+  .sections { max-height: 32vh; overflow-y: auto; scrollbar-width: none; }
+  .items li { display: flex; min-width: 0; }
+  .items li:last-child:nth-child(odd) { grid-column: 1 / -1; }   /* an odd last item (often the longest title) takes the full row */
+  .item { gap: 8px; border: 1px solid var(--hairline); border-radius: 10px; padding: 4px 10px; min-height: 44px; font-size: 0.82rem; line-height: 1.25; }
+  .label { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .meta { min-width: 0; font-size: 0.64rem; }
+  /* grouped rooms: the main group three across, the single-item groups share the row below */
+  .grouped { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6px; }
+  .grouped .section { min-width: 0; }
+  .grouped .section:first-child { grid-column: 1 / -1; }
+  .grouped .section:first-child .items { grid-template-columns: repeat(3, 1fr); }
+  .grouped .items li:last-child:nth-child(odd) { grid-column: auto; }
+  .grouped .section:not(:first-child) .items { grid-template-columns: 1fr; }
+  .section-title { margin-top: 8px; }
+  /* the atrium shares its height with the AI core's caption: four short names in one row */
+  .hub .items { grid-template-columns: repeat(4, 1fr); }
+  .hub .item { justify-content: center; padding: 4px 2px; }
+  .hub .label { flex: none; }
+  .hub .meta { display: none; }
+  .section-title + .items { margin-top: 4px; }
+  .label-long { display: none; }
+  .label-short { display: -webkit-box; }
   .item svg { display: none; }
 }
-@media (max-width: 900px) and (hover: hover) { .item:hover { padding-left: 12px; } }
+@media (max-width: 480px) {
+  .item { gap: 6px; padding: 4px 8px; font-size: 0.78rem; line-height: 1.2; }
+  /* three across leaves no room beside the number: set it above the title */
+  .grouped .section:first-child .item { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; }
+  .grouped .section:first-child .label { flex: none; }
+}
+/* smallest phones: the arrow alone, so long room names keep their line */
+@media (max-width: 374px) { .hub .item { font-size: 0.68rem; } .back { min-width: 44px; justify-content: center; } .back-short { display: none; } }
+/* phones held sideways: a slim card beside the scene instead of a sheet over most of it */
+@media (max-height: 500px) and (orientation: landscape) {
+  .guide { left: 12px; right: auto; bottom: 8px; width: 284px; max-height: calc(100% - 72px); padding: 10px 12px; display: flex; flex-direction: column; }
+  .guide.collapsed { width: auto; }
+  .back { right: 62px; min-width: 44px; justify-content: center; }
+  .back-short { display: none; }
+  .grouped .section:first-child .item { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 4px 8px; font-size: 0.78rem; line-height: 1.2; }
+  .hub .items { grid-template-columns: 1fr 1fr; }
+  .grouped .section:first-child .label { flex: none; }
+  .body { min-height: 0; display: flex; flex-direction: column; }
+  .blurb { display: none; }
+  .sections { max-height: none; overflow-y: auto; scrollbar-width: none; }
+}
+@media (max-width: 900px) and (hover: hover) { .item:hover { padding-left: 10px; } }
 </style>

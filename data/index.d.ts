@@ -25,9 +25,18 @@ export type ExperienceTimelineItem = {
 
 type TalkItem = {
   title: string
+  /** compact label for narrow screens */
+  shortTitle?: string
   imageSrc: string
   youtube?: string
   slide?: string
+}
+
+type CoreFact = {
+  text: string
+  /** label of the button that opens `link` */
+  action: string
+  link: import('../utils/atelier').PanelKey
 }
 
 type AchievementItem = {
@@ -51,5 +60,6 @@ export type {
   ExperienceTimelineItem,
   TalkItem,
   AchievementItem,
+  CoreFact,
   ExternalLinkItem,
 }

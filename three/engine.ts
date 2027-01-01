@@ -5,12 +5,12 @@ import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
   VignetteEffect, SMAAEffect, Effect, NoiseEffect, BlendFunction, BrightnessContrastEffect,
 } from 'postprocessing'
-import { MaterialLibrary, patchMaterial, SPECS } from './materials'
-import { Sculpture } from './sculpture'
+import { createRoomLight, MaterialLibrary, patchMaterial, SPECS } from './materials'
+import { AiCore } from './core'
 import { createSky } from './sky'
 import { createShaft } from './shaft'
 import { loadProps } from './props'
-import { ShiftCamera, CameraRig } from './camera'
+import { ShiftCamera, CameraRig, type Look } from './camera'
 import {
   type AtelierContent, drawProject, drawIndex, drawContact, drawCapability, drawStack, drawTalk, drawRole, drawCert, toTexture, screenMaterial,
 } from './screens'
@@ -42,6 +42,8 @@ export interface EngineCallbacks {
   onActivate?: (it: Interactable) => void
   onZone?: (zone: Zone) => void
   onMoving?: (moving: boolean) => void
+  /** the AI core has been held (or asked) fully open */
+  onCoreOpened?: () => void
   onPerf?: (info: { dpr: number, fps: number }) => void
 }
 
@@ -118,7 +120,11 @@ export class AtelierEngine {
   private camera = new ShiftCamera(45, 1, 0.2, 1500)
   private rig!: CameraRig
   private clock = new THREE.Timer()
-  private sculpture: Sculpture | null = null
+  private core: AiCore | null = null
+  /** the atrium's baked lights, dimmed and tinted live by the AI core */
+  private roomLight = createRoomLight()
+  /** seconds the AI core has been pressed without moving; null when it is not being pressed */
+  private holding: number | null = null
   private sky = createSky()
   private shaft = createShaft(b(0, 0, 11.8), 0.6, 2.9, 3.3)
   private exposureFx = new ExposureEffect()
@@ -148,7 +154,11 @@ export class AtelierEngine {
   private exposure = 1
   private exposureTarget = 1
   private markers = new Map<string, HTMLElement>()
-  private drag: { x: number, y: number, moved: boolean, id: number } | null = null
+  private drag: { x: number, y: number, x0: number, y0: number, moved: boolean, id: number } | null = null
+  /** the last press turned into a drag, so the click that follows it is not a selection */
+  private dragged = false
+  /** where the visitor was looking when they opened an exhibit, restored when they close it */
+  private lookBack: Look | null = null
   private time = 0
   private size = new THREE.Vector2(1, 1)
   private inset = { right: 0, bottom: 0, left: 0, guideBottom: 0 }
@@ -262,6 +272,8 @@ export class AtelierEngine {
       if (grp === 'lm' || grp === 'metal') {
         const key = `${zone}:${mname}`
         let mat = matCache.get(key) as THREE.MeshStandardMaterial | undefined
+        // the polished drop on the plinth made way for the AI core; only its boss stays, as the projector
+        if (zone === 'atrium' && mname === 'chrome') { mesh.visible = false; continue }
         if (!mat) {
           if (!lib.has(mname)) { mesh.visible = false; continue }
           mat = lib.instance(mname)
@@ -273,7 +285,7 @@ export class AtelierEngine {
           }
           const [mn, mx] = BOUNDS[zone]
           const box = zone === 'terrace' ? null : { min: mn, max: mx, probe: PROBES[zone] }
-          if (SPECS[mname].lightmapped) patchMaterial(mat, box, mname === 'basalt_floor' ? 2.2 : 1.4, ZONE_FILL[zone])
+          if (SPECS[mname].lightmapped) patchMaterial(mat, box, mname === 'basalt_floor' ? 2.2 : 1.4, ZONE_FILL[zone], zone === 'atrium' ? this.roomLight : undefined)
           if (mat.vertexColors && !mesh.geometry.getAttribute('color')) mat.vertexColors = false
           matCache.set(key, mat)
           if (!this.zoneMaterials.has(zone)) this.zoneMaterials.set(zone, [])
@@ -306,7 +318,7 @@ export class AtelierEngine {
     pod.position.copy(b(0, 40.6, -20.3))
     this.scene.add(pod)
 
-    // realtime lights: only metals / screens / sculpture respond (baked surfaces opt out in-shader)
+    // realtime lights: only metals / screens / the core's rings respond (baked surfaces opt out in-shader)
     const key = new THREE.SpotLight(new THREE.Color(1.0, 0.93, 0.85), 260, 16, THREE.MathUtils.degToRad(24), 0.55, 1.4)
     key.position.copy(b(0, 0, 11.6))
     key.target.position.copy(b(0, 0, 4.0))
@@ -317,10 +329,14 @@ export class AtelierEngine {
       this.scene.add(pl)
     }
 
-    // sculpture
-    this.sculpture = new Sculpture(null, lowQuality)
-    this.sculpture.setStill(this.o.reducedMotion)
-    this.scene.add(this.sculpture.group)
+    // the AI core brings its own pick target: the authored volume filled most of the room
+    this.core = new AiCore(lowQuality)
+    this.core.setStill(this.o.reducedMotion)
+    this.core.onOpened = () => this.o.callbacks.onCoreOpened?.()
+    this.colliders = this.colliders.filter(c => c.name !== 'hit_hero')
+    this.colliders.push(this.core.hit)
+    this.hitMeshes.set('hit_hero', this.core.hit)
+    this.scene.add(this.core.group)
 
     // scanned furniture (CC0, Poly Haven) — lit by the zone probes once they exist
     const props = await loadProps(gltf, base, this.scene, z => this.envs.get(z)).catch((err) => {
@@ -335,7 +351,10 @@ export class AtelierEngine {
 
     // reflection probes: two passes so metals see metals
     this.renderer.setSize(canvas.clientWidth || 1, canvas.clientHeight || 1, false)
+    // the probe stands right beside the AI core: left in, its glow would tint every reflection in the room
+    this.core.group.visible = false
     await this.renderProbes(lowQuality ? 128 : 256, props)
+    this.core.group.visible = true
     if (this.disposed) return
 
     this.setupComposer()
@@ -433,9 +452,9 @@ export class AtelierEngine {
       } else if (name === 'screen_talk') {
         if (c.talks[0]) jobs.push(drawTalk(c.talks[0], aspect).then(cv => set(cv, 1.0)))
       } else if ((m = name.match(/^screen_role_(\d)/))) {
-        const i = +m[1] // niche 0 = oldest role
+        const i = +m[1] // niche 0, nearest the atrium = latest role
         const n = c.experience.length
-        const r = c.experience[n - 1 - i]
+        const r = c.experience[i]
         if (r) set(drawRole(r, i + 1, n, aspect), 0.95)
       } else if ((m = name.match(/^screen_cert_(\d)/))) {
         const i = +m[1]
@@ -543,7 +562,7 @@ export class AtelierEngine {
     for (const [z, mats] of this.zoneMaterials) {
       for (const m of mats) { m.envMap = this.envs.get(z)!; m.needsUpdate = true }
     }
-    if (this.sculpture) this.sculpture.setEnvMap(this.envs.get('atrium')!)
+    if (this.core) this.core.setEnvMap(this.envs.get('atrium')!)
     for (const [, mesh] of this.screens) {
       const m = mesh.material as THREE.MeshStandardMaterial
       if (m.userData?.zone) { m.envMap = this.envs.get(m.userData.zone as Zone)!; m.needsUpdate = true }
@@ -567,9 +586,13 @@ export class AtelierEngine {
   // --- interaction ------------------------------------------------------------
   private bindEvents() {
     const c = this.o.canvas
-    c.addEventListener('pointermove', this.onPointerMove)
-    c.addEventListener('pointerdown', this.onPointerDown)
+    // the stage holds the canvas and the markers, so a swipe may start on a marker label too
+    const stage = c.parentElement ?? c
+    stage.addEventListener('pointermove', this.onPointerMove)
+    stage.addEventListener('pointerdown', this.onPointerDown)
+    stage.addEventListener('click', this.onClickCapture, true)
     window.addEventListener('pointerup', this.onPointerUp)
+    window.addEventListener('pointercancel', this.onPointerCancel)
     c.addEventListener('pointerleave', this.onPointerLeave)
     window.addEventListener('resize', this.resize)
   }
@@ -581,12 +604,18 @@ export class AtelierEngine {
     if (this.drag && this.drag.id === e.pointerId) {
       const dx = (e.clientX - this.drag.x) / r.width
       const dy = (e.clientY - this.drag.y) / r.height
-      if (Math.abs(dx) + Math.abs(dy) > 0.006) this.drag.moved = true
+      // measured from where the press began, so slow swipes count as well as fast ones
+      if (!this.drag.moved && Math.hypot(e.clientX - this.drag.x0, e.clientY - this.drag.y0) > 6) {
+        this.drag.moved = this.dragged = true
+        this.releaseCore()
+        this.o.canvas.setPointerCapture(e.pointerId)   // keep turning when the pointer crosses a marker or panel
+      }
       if (this.drag.moved && !this.panelOpen) this.rig.look(dx, dy)
       this.drag.x = e.clientX
       this.drag.y = e.clientY
     }
-    if (e.pointerType === 'mouse') {
+    // over a marker, the marker itself reports hover (see setFocus)
+    if (e.pointerType === 'mouse' && e.target === this.o.canvas) {
       this.pointerNdc.set(nx, ny)
       this.pointerDirty = true
       this.rig.pointer(-nx, -ny)
@@ -594,18 +623,46 @@ export class AtelierEngine {
   }
 
   private onPointerDown = (e: PointerEvent) => {
-    this.drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }
+    if (this.drag && !e.isPrimary) return   // a second finger must not take over the swipe
+    this.dragged = false
+    this.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, id: e.pointerId }
+    if (e.target === this.o.canvas && !this.panelOpen && !this.rig.moving) {
+      this.aim(e)
+      if (this.pick()?.hit === 'hit_hero') this.holding = 0
+    }
+  }
+
+  private aim(e: PointerEvent) {
+    const r = this.o.canvas.getBoundingClientRect()
+    this.pointerNdc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+  }
+
+  /** Ends a press on the core; true when it was long enough to be a hold rather than a tap. */
+  private releaseCore() {
+    const held = (this.holding ?? 0) > 0.35
+    this.holding = null
+    if (held) this.core?.setCharging(false)
+    return held
+  }
+
+  private onPointerCancel = (e: PointerEvent) => {
+    if (this.drag?.id === e.pointerId) { this.drag = null; this.releaseCore() }
+  }
+
+  private onClickCapture = (e: MouseEvent) => {
+    if (this.dragged && e.detail > 0) { e.stopPropagation(); e.preventDefault() }   // detail 0 = keyboard
+    this.dragged = false
   }
 
   private onPointerUp = (e: PointerEvent) => {
     const d = this.drag
+    if (!d || d.id !== e.pointerId) return
     this.drag = null
-    if (!d || d.moved || d.id !== e.pointerId || e.target !== this.o.canvas) return
-    const r = this.o.canvas.getBoundingClientRect()
-    this.pointerNdc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    const held = this.releaseCore()
+    if (d.moved || held || e.target !== this.o.canvas) return
+    this.aim(e)
     const hit = this.pick()
     if (hit) this.activate(hit.id)
-    else if (this.sculptureHit()) { /* handled in sculptureHit */ }
   }
 
   private onPointerLeave = () => {
@@ -646,29 +703,15 @@ export class AtelierEngine {
     return box
   }
 
-  private sculptureHit() {
-    if (this.zone !== 'atrium' || !this.sculpture) return false
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera)
-    const h = this.hitMeshes.get('hit_hero')
-    if (!h) return false
-    const r = this.raycaster.intersectObject(h, false)[0]
-    if (!r) return false
-    this.sculpture.ripple(r.point.x, r.point.z)
-    return true
-  }
-
   activate(id: string) {
     const it = this.interactables.find(i => i.id === id)
     if (!it) return
-    if (it.kind === 'feature' && it.hit === 'hit_hero') {
-      const h = this.hitMeshes.get('hit_hero')
-      if (h && this.sculpture) {
-        const ang = Math.random() * Math.PI * 2
-        this.sculpture.ripple(Math.cos(ang) * 1.2, Math.sin(ang) * 1.2)
-      }
-    }
+    if (it.hit === 'hit_hero') this.core?.pulse()
     this.o.callbacks.onActivate?.(it)
   }
+
+  openCore() { this.core?.open() }
+  setCoreProgress(found: number, total: number) { this.core?.setProgress(found, total) }
 
   /** Keyboard / marker hover parity with pointer hover. */
   setFocus(id: string | null) {
@@ -679,13 +722,16 @@ export class AtelierEngine {
 
   setReducedMotion(v: boolean) {
     this.rig.reducedMotion = v
-    this.sculpture?.setStill(v)
+    this.core?.setStill(v)
   }
 
   /** Space reserved by UI (px) so framing keeps subjects clear of panels. */
   setInset(right: number, bottom: number, left = 0, guideBottom = 0) {
     const changed = left !== this.inset.left || guideBottom !== this.inset.guideBottom
+    // rotating the device moves the panel: keep an open exhibit framed in what is left (ignore browser-bar jitter)
+    const reframe = Math.abs(right - this.inset.right) > 60 || Math.abs(bottom - this.inset.bottom) > 60
     this.inset = { right, bottom, left, guideBottom }
+    if (reframe && this.rig && this.focusId && !this.rig.moving) this.focus(this.focusId, true)
     if (changed && this.rig && !this.focusId && !this.rig.moving) this.rig.goTo(this.stationPose(this.zone), [], true)
   }
 
@@ -698,7 +744,7 @@ export class AtelierEngine {
   private stationPose(zone: Zone): Pose {
     const st = ZONE_STATIONS[zone]
     const tablet = this.portrait && this.size.x / this.size.y > 0.6
-    const p = this.portrait ? (tablet && st.tablet ? st.tablet : st.portrait) : st.landscape
+    const p = this.portrait ? (tablet && st.tablet ? st.tablet : st.portrait) : (st.sideways && this.size.y < 500 ? st.sideways : st.landscape)
     // keep the room composed in the area the room guide leaves free (atrium is authored around the hero)
     const guide = !this.portrait && zone !== 'atrium' ? this.inset.left / this.size.x : 0
     // on phones the guide is a bottom sheet: lift the room into the space above it
@@ -776,12 +822,13 @@ export class AtelierEngine {
     }
   }
 
-  async goZone(zone: Zone, instant = false) {
+  async goZone(zone: Zone, instant = false, look?: Look) {
     const from = zoneAt(this.rig.pose.pos)
     this.focusId = null
+    this.lookBack = null
     this.setZone(zone)
     this.o.callbacks.onMoving?.(true)
-    await this.rig.goTo(this.stationPose(zone), route(from, zone), instant)
+    await this.rig.goTo(this.stationPose(zone), route(from, zone), instant, look)
     this.o.callbacks.onMoving?.(false)
   }
 
@@ -791,6 +838,8 @@ export class AtelierEngine {
     const pose = this.exhibitPose(it)
     if (!pose) return
     const from = zoneAt(this.rig.pose.pos)
+    if (it.zone !== this.zone) this.lookBack = null
+    else if (!this.focusId && !this.rig.moving) this.lookBack = this.rig.lookOffset
     this.focusId = id
     this.setZone(it.zone)
     this.o.callbacks.onMoving?.(true)
@@ -801,7 +850,7 @@ export class AtelierEngine {
   async unfocus() {
     if (!this.focusId) return
     this.focusId = null
-    await this.goZone(this.zone)
+    await this.goZone(this.zone, false, this.lookBack ?? undefined)
   }
 
   private setZone(z: Zone) {
@@ -821,6 +870,7 @@ export class AtelierEngine {
     this.renderer.setSize(w, h, false)
     this.composer?.setSize(w, h)
     this.camera.aspect = w / h
+    this.core?.setLayout(this.portrait, h, this.dpr)
     this.camera.updateProjectionMatrix()
     if (wasPortrait !== this.portrait && !this.rig.moving) {
       if (this.focusId) this.focus(this.focusId, true)
@@ -835,7 +885,14 @@ export class AtelierEngine {
     const dt = Math.min(0.05, this.clock.getDelta())
     this.time += dt
     this.rig.update(dt)
-    this.sculpture?.update(dt)
+    if (this.holding !== null) {
+      this.holding += dt
+      if (this.holding > 0.35) this.core?.setCharging(true)
+    }
+    const p = this.pointerNdc.x > 2 ? null : this.pointerNdc
+    this.core?.lookAt(this.camera, p?.x ?? 0, p?.y ?? 0)
+    this.core?.update(dt)
+    this.applyCoreLight()
     this.sky.update(this.time)
     this.shaft.update(this.time)
 
@@ -883,6 +940,7 @@ export class AtelierEngine {
     const W = this.size.x
     const H = this.size.y
     const moving = this.rig.moving
+    const orb = this.zone === 'atrium' ? this.core?.screenCircle(this.camera, W, H) : undefined
     const placed: { x: number, y: number }[] = []   // labels placed this frame (stacked so chips never overlap)
     for (const [id, el] of this.markers) {
       const it = this.interactables.find(i => i.id === id)
@@ -910,6 +968,8 @@ export class AtelierEngine {
       const behind = this.v.z > 1
       const x = (this.v.x * 0.5 + 0.5) * W
       let y = (-this.v.y * 0.5 + 0.5) * H
+      // a doorway seen behind the AI core: lift its label clear, so it never takes the core's taps
+      if (orb && Math.hypot(x - orb.x, y - orb.y) < orb.r) y = Math.max(86, orb.y - orb.r - 8)
       for (let k = 0; k < 4; k++) {
         const hit = placed.find(p => Math.abs(p.y - y) < 32 && Math.abs(p.x - x) < 250)
         if (!hit) break
@@ -923,7 +983,9 @@ export class AtelierEngine {
       }
       placed.push({ x, y })
       el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
-      const flip = x > W - 280 ? '1' : '0'
+      // open the label away from the right edge (towards the roomier side on phones), and away from the AI core when there is room on the left
+      const nearOrb = !!orb && x < orb.x && x + 180 > orb.x - orb.r && Math.abs(y - orb.y) < orb.r && x > (this.inset.left ? 490 : 180)
+      const flip = (x > W - 280 && x > W / 2) || nearOrb ? '1' : '0'
       if (el.dataset.flip !== flip) el.dataset.flip = flip
       if (el.dataset.vis !== '1') { el.dataset.vis = '1'; el.style.opacity = '1'; el.style.pointerEvents = 'auto'; el.tabIndex = 0; el.removeAttribute('aria-hidden') }
       el.dataset.hover = (this.hovered === id || this.keyFocused === id) ? '1' : '0'
@@ -946,9 +1008,22 @@ export class AtelierEngine {
     }
   }
 
+  /** The room answers the core: its own lights sink as the core charges, and the core's glow falls on the stone. */
+  private applyCoreLight() {
+    if (!this.core) return
+    const { room, glow, tint } = this.core.light
+    this.roomLight.coreTint.value.copy(tint)
+    this.roomLight.roomLevel.value = room
+    const p = this.core.position
+    this.roomLight.coreLight.value.set(p.x, p.y, p.z, glow)
+    const lamps = EMISSIVE['emit_warm:atrium'] as THREE.MeshBasicMaterial | undefined
+    lamps?.color.setRGB(1.0, 0.8, 0.62).multiplyScalar(ZONE_EMIT.atrium * room)
+    this.shaft.setStrength(0.05 * room)
+  }
+
   private exposureBase = 1.2
   /** live calibration hook used during visual review */
-  tune(o: { snap?: boolean, contrast?: number, tone?: 'agx' | 'neutral' | 'aces', exposure?: number, lm?: number, fog?: number, bloom?: number, color?: Record<string, string>, env?: Record<string, number> }) {
+  tune(o: { snap?: boolean, contrast?: number, tone?: 'agx' | 'neutral' | 'aces', exposure?: number, lm?: number, fog?: number, color?: Record<string, string>, env?: Record<string, number> }) {
     if (o.exposure !== undefined) this.exposureBase = o.exposure
     if (o.snap) this.exposure = this.exposureTarget
     if (o.contrast !== undefined) this.contrastFx.contrast = o.contrast
@@ -961,14 +1036,14 @@ export class AtelierEngine {
         if (o.env?.[m.name] !== undefined) m.envMapIntensity = o.env[m.name]
       }
     }
-    if (o.bloom !== undefined) this.shaft.setStrength(o.bloom)
     return { exposure: this.exposureBase }
   }
 
   /** Render one frame and return it as an image (used for the poster and review snapshots). */
   capture(type = 'image/webp', quality = 0.9, width = 0) {
     this.exposureFx.exposure = this.exposureBase * this.exposure
-    this.sculpture?.update(0)
+    this.core?.update(0)
+    this.applyCoreLight()
     this.composer.render(0)
     const src = this.o.canvas
     if (!width) return src.toDataURL(type, quality)
@@ -998,12 +1073,15 @@ export class AtelierEngine {
     this.disposed = true
     cancelAnimationFrame(this.raf)
     const c = this.o.canvas
-    c.removeEventListener('pointermove', this.onPointerMove)
-    c.removeEventListener('pointerdown', this.onPointerDown)
+    const stage = c.parentElement ?? c
+    stage.removeEventListener('pointermove', this.onPointerMove)
+    stage.removeEventListener('pointerdown', this.onPointerDown)
+    stage.removeEventListener('click', this.onClickCapture, true)
     window.removeEventListener('pointerup', this.onPointerUp)
+    window.removeEventListener('pointercancel', this.onPointerCancel)
     c.removeEventListener('pointerleave', this.onPointerLeave)
     window.removeEventListener('resize', this.resize)
-    this.sculpture?.dispose()
+    this.core?.dispose()
     this.composer?.dispose()
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh
